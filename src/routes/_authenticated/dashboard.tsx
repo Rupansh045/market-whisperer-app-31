@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Loader2, TrendingUp, TrendingDown, Search, LineChart, ShieldCheck, Star, Trash2,
-  LogOut, Activity, Newspaper, Plus,
+  LogOut, Activity, Newspaper, Plus, Bitcoin, DollarSign,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -25,8 +25,10 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 });
 
 function Dashboard() {
+  const [assetType, setAssetType] = useState<"stock" | "crypto">("stock");
   const [symbol, setSymbol] = useState("AAPL");
   const [active, setActive] = useState("AAPL");
+  const [activeType, setActiveType] = useState<"stock" | "crypto">("stock");
   const fetchForecast = useServerFn(getStockForecast);
   const fetchNews = useServerFn(getNewsSentiment);
   const navigate = useNavigate();
@@ -35,9 +37,9 @@ function Dashboard() {
   const watchlist = useQuery({ queryKey: ["watchlist"], queryFn: fetchWatchlist });
 
   const stock = useQuery({
-    queryKey: ["stock", active],
+    queryKey: ["stock", activeType, active],
     queryFn: async () => {
-      const r = await fetchForecast({ data: { symbol: active } });
+      const r = await fetchForecast({ data: { symbol: active, assetType: activeType } });
       if (!r.ok) throw new Error(r.error);
       return r.data;
     },
@@ -45,9 +47,9 @@ function Dashboard() {
   });
 
   const news = useQuery({
-    queryKey: ["news", active],
+    queryKey: ["news", activeType, active],
     queryFn: async () => {
-      const r = await fetchNews({ data: { symbol: active } });
+      const r = await fetchNews({ data: { symbol: active, assetType: activeType } });
       if (!r.ok) throw new Error(r.error);
       return r.data;
     },
@@ -67,7 +69,25 @@ function Dashboard() {
   function onSearch(e: React.FormEvent) {
     e.preventDefault();
     const s = symbol.trim().toUpperCase();
-    if (s) setActive(s);
+    if (s) {
+      setActive(s);
+      setActiveType(assetType);
+    }
+  }
+
+  function selectWatch(stored: string) {
+    const isCrypto = stored.startsWith("CRYPTO:");
+    const sym = isCrypto ? stored.slice(7) : stored;
+    setAssetType(isCrypto ? "crypto" : "stock");
+    setActiveType(isCrypto ? "crypto" : "stock");
+    setSymbol(sym);
+    setActive(sym);
+  }
+
+  function addCurrent() {
+    const s = symbol.trim().toUpperCase();
+    if (!s) return;
+    addMut.mutate(assetType === "crypto" ? `CRYPTO:${s}` : s);
   }
 
   async function logout() {
@@ -105,8 +125,12 @@ function Dashboard() {
                 )}
                 {watchlist.data?.map((w) => (
                   <div key={w.id} className="flex items-center justify-between rounded-md border border-border/60 bg-background/30 px-3 py-2">
-                    <button onClick={() => { setSymbol(w.symbol); setActive(w.symbol); }} className={`text-sm font-medium ${active === w.symbol ? "text-primary" : ""}`}>
-                      {w.symbol}
+                    <button onClick={() => selectWatch(w.symbol)} className={`flex items-center gap-1.5 text-sm font-medium ${(activeType === "crypto" ? `CRYPTO:${active}` : active) === w.symbol ? "text-primary" : ""}`}>
+                      {w.symbol.startsWith("CRYPTO:") ? (
+                        <><Bitcoin className="h-3.5 w-3.5 text-amber-500" />{w.symbol.slice(7)}</>
+                      ) : (
+                        <><DollarSign className="h-3.5 w-3.5 text-primary" />{w.symbol}</>
+                      )}
                     </button>
                     <button onClick={() => removeMut.mutate(w.id)} className="text-muted-foreground hover:text-destructive">
                       <Trash2 className="h-3.5 w-3.5" />
@@ -121,13 +145,29 @@ function Dashboard() {
           <section className="space-y-6">
             <Card className="border-border/60" style={{ background: "var(--gradient-card)", boxShadow: "var(--shadow-card)" }}>
               <CardContent className="p-5">
+                <div className="mb-3 inline-flex rounded-md border border-border/60 bg-background/40 p-1">
+                  <button
+                    type="button"
+                    onClick={() => { setAssetType("stock"); setSymbol("AAPL"); }}
+                    className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition ${assetType === "stock" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                  >
+                    <DollarSign className="h-3.5 w-3.5" /> Stocks
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setAssetType("crypto"); setSymbol("BTC"); }}
+                    className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition ${assetType === "crypto" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                  >
+                    <Bitcoin className="h-3.5 w-3.5" /> Crypto
+                  </button>
+                </div>
                 <form onSubmit={onSearch} className="grid gap-3 md:grid-cols-[1fr_auto_auto]">
                   <div className="relative">
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       value={symbol}
                       onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-                      placeholder="Search ticker (AAPL, TSLA, MSFT…)"
+                      placeholder={assetType === "crypto" ? "Search crypto (BTC, ETH, SOL…)" : "Search ticker (AAPL, TSLA, MSFT…)"}
                       maxLength={20}
                       className="pl-9 h-11 bg-background/40"
                     />
@@ -139,7 +179,7 @@ function Dashboard() {
                     type="button"
                     variant="outline"
                     className="h-11"
-                    onClick={() => addMut.mutate(symbol.trim().toUpperCase())}
+                    onClick={addCurrent}
                     disabled={!symbol.trim() || addMut.isPending}
                   >
                     <Plus className="mr-1 h-4 w-4" /> Watch
