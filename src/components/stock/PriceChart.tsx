@@ -1,5 +1,5 @@
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, ReferenceLine } from "recharts";
-import type { StockPoint } from "@/lib/stock-api";
+import type { StockPoint } from "@/lib/stock.functions";
 
 interface Props {
   history: StockPoint[];
