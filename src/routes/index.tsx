@@ -34,7 +34,12 @@ function Index() {
     setLoading(true);
     try {
       const r = await fetchForecast({ data: { symbol: s } });
-      setResult(r);
+      if (r.ok) {
+        setResult(r.data);
+      } else {
+        setError(r.error);
+        setResult(null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
       setResult(null);
