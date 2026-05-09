@@ -1,197 +1,83 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
-import { Loader2, TrendingUp, TrendingDown, Search, LineChart, ShieldCheck } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { LineChart, ShieldCheck, TrendingUp, Activity, Newspaper, Star, ArrowRight } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { PriceChart } from "@/components/stock/PriceChart";
-import { getStockForecast, type StockResult } from "@/lib/stock.functions";
+import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "AlphaForecast — LSTM Stock Market Predictor" },
-      { name: "description", content: "Modern stock dashboard with price history and a 7-day price forecast. Securely powered by Alpha Vantage." },
+      { title: "AlphaForecast — AI Stock Market Predictor" },
+      { name: "description", content: "Real-time stock dashboard with 7-day price forecasts, RSI/MA indicators, candlestick charts, and news sentiment." },
     ],
   }),
-  component: Index,
+  component: Landing,
 });
 
-function Index() {
-  const [symbol, setSymbol] = useState("AAPL");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<StockResult | null>(null);
-  const fetchForecast = useServerFn(getStockForecast);
+function Landing() {
+  const { user, loading } = useAuth();
+  const navigate = useNavigate();
 
-  async function onPredict(e?: React.FormEvent) {
-    e?.preventDefault();
-    setError(null);
-    const s = symbol.trim();
-    if (!s) return setError("Please enter a stock symbol.");
-    setLoading(true);
-    try {
-      const r = await fetchForecast({ data: { symbol: s } });
-      if (r.ok) {
-        setResult(r.data);
-      } else {
-        setError(r.error);
-        setResult(null);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-      setResult(null);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  const change = result ? result.predicted - result.current : 0;
-  const changePct = result ? (change / result.current) * 100 : 0;
-  const up = change >= 0;
+  useEffect(() => {
+    if (!loading && user) navigate({ to: "/dashboard" });
+  }, [loading, user, navigate]);
 
   return (
-    <main className="min-h-screen px-4 py-10 md:py-16">
+    <main className="min-h-screen px-4 py-16">
       <div className="mx-auto max-w-6xl">
-        <header className="mb-10 text-center">
+        <header className="mb-16 text-center">
           <Badge variant="secondary" className="mb-4 border border-border/60">
-            <LineChart className="mr-1.5 h-3.5 w-3.5" /> LSTM-Powered Forecast
+            <LineChart className="mr-1.5 h-3.5 w-3.5" /> AI-Powered Forecasting
           </Badge>
-          <h1 className="bg-gradient-to-br from-foreground to-muted-foreground bg-clip-text text-4xl font-bold tracking-tight text-transparent md:text-6xl">
+          <h1 className="bg-gradient-to-br from-foreground to-muted-foreground bg-clip-text text-5xl font-bold tracking-tight text-transparent md:text-6xl">
             Stock Market Predictor
           </h1>
           <p className="mx-auto mt-4 max-w-xl text-muted-foreground">
-            Enter a ticker, fetch historical data, and visualize a 7-day price forecast.
+            7-day price forecasts, technical indicators, candlestick charts, and news sentiment — all in one secure dashboard.
+          </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Link to="/login">
+              <Button size="lg" style={{ background: "var(--gradient-primary)", color: "var(--primary-foreground)", boxShadow: "var(--shadow-glow)" }}>
+                Get started <ArrowRight className="ml-2 h-4 w-4" />
+              </Button>
+            </Link>
+          </div>
+          <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+            <ShieldCheck className="h-3.5 w-3.5 text-primary" /> Secure server-side proxy. API keys never exposed.
           </p>
         </header>
 
-        <Card
-          className="mb-8 border-border/60"
-          style={{ background: "var(--gradient-card)", boxShadow: "var(--shadow-card)" }}
-        >
-          <CardContent className="p-6">
-            <form onSubmit={onPredict} className="grid gap-4 md:grid-cols-[1fr_auto]">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={symbol}
-                  onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-                  placeholder="AAPL, TSLA, MSFT…"
-                  maxLength={20}
-                  className="pl-9 h-11 bg-background/40"
-                />
-              </div>
-              <Button
-                type="submit"
-                disabled={loading}
-                className="h-11 font-semibold md:min-w-[160px]"
-                style={{
-                  background: "var(--gradient-primary)",
-                  color: "var(--primary-foreground)",
-                  boxShadow: "var(--shadow-glow)",
-                }}
-              >
-                {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                {loading ? "Predicting…" : "Predict"}
-              </Button>
-            </form>
-            <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-              <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-              API key is stored securely on the server — never exposed to your browser.
-            </p>
-            {error && (
-              <div className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive-foreground">
-                {error}
-              </div>
-            )}
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <Feature icon={<TrendingUp className="h-5 w-5 text-primary" />} title="7-day Forecast" desc="Linear regression on 20-day window with confidence band." />
+          <Feature icon={<Activity className="h-5 w-5 text-primary" />} title="RSI & MA Signals" desc="Auto Buy/Sell signals from RSI 14 + MA20/50 crossover." />
+          <Feature icon={<LineChart className="h-5 w-5 text-primary" />} title="Candlestick Charts" desc="60-day OHLC candles for price action analysis." />
+          <Feature icon={<Newspaper className="h-5 w-5 text-primary" />} title="News Sentiment" desc="Scored headlines from Alpha Vantage NEWS_SENTIMENT." />
+        </div>
+
+        <Card className="mt-10 border-border/60" style={{ background: "var(--gradient-card)", boxShadow: "var(--shadow-card)" }}>
+          <CardContent className="flex flex-wrap items-center justify-between gap-4 p-6">
+            <div className="flex items-center gap-3">
+              <Star className="h-5 w-5 text-primary" />
+              <p className="text-sm">Sign in to save your watchlist and revisit forecasts.</p>
+            </div>
+            <Link to="/login"><Button variant="outline">Sign in</Button></Link>
           </CardContent>
         </Card>
-
-        {result && (
-          <div className="grid gap-6">
-            <div className="grid gap-4 md:grid-cols-3">
-              <StatCard label="Symbol" value={result.symbol} />
-              <StatCard label="Current Price" value={`$${result.current.toFixed(2)}`} />
-              <StatCard
-                label="Predicted (7d)"
-                value={`$${result.predicted.toFixed(2)}`}
-                trend={
-                  <span
-                    className={`inline-flex items-center gap-1 text-sm font-medium ${
-                      up ? "text-primary" : "text-destructive"
-                    }`}
-                  >
-                    {up ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}
-                    {up ? "+" : ""}
-                    {change.toFixed(2)} ({changePct.toFixed(2)}%)
-                  </span>
-                }
-              />
-            </div>
-
-            <Card
-              className="border-border/60"
-              style={{ background: "var(--gradient-card)", boxShadow: "var(--shadow-card)" }}
-            >
-              <CardHeader>
-                <CardTitle className="flex items-center justify-between text-base">
-                  <span>Price History &amp; Forecast</span>
-                  <span className="flex items-center gap-3 text-xs font-normal text-muted-foreground">
-                    <Legend color="oklch(0.78 0.18 155)" label="Actual" />
-                    <Legend color="oklch(0.7 0.18 25)" label="Predicted" dashed />
-                  </span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <PriceChart history={result.history} forecast={result.forecast} />
-              </CardContent>
-            </Card>
-          </div>
-        )}
-
-        {!result && !loading && (
-          <Card className="border-dashed border-border/60 bg-card/30">
-            <CardContent className="flex flex-col items-center gap-2 p-12 text-center text-muted-foreground">
-              <LineChart className="h-10 w-10 opacity-50" />
-              <p>Enter a symbol to see the forecast.</p>
-            </CardContent>
-          </Card>
-        )}
-
-        <footer className="mt-12 text-center text-xs text-muted-foreground">
-          For a real LSTM model, run the included Flask backend (see project README).
-        </footer>
       </div>
     </main>
   );
 }
 
-function StatCard({ label, value, trend }: { label: string; value: string; trend?: React.ReactNode }) {
+function Feature({ icon, title, desc }: { icon: React.ReactNode; title: string; desc: string }) {
   return (
     <Card className="border-border/60" style={{ background: "var(--gradient-card)", boxShadow: "var(--shadow-card)" }}>
       <CardContent className="p-5">
-        <div className="text-xs uppercase tracking-wider text-muted-foreground">{label}</div>
-        <div className="mt-1 text-2xl font-semibold text-foreground">{value}</div>
-        {trend && <div className="mt-1">{trend}</div>}
+        <div className="mb-2">{icon}</div>
+        <div className="font-semibold">{title}</div>
+        <p className="mt-1 text-sm text-muted-foreground">{desc}</p>
       </CardContent>
     </Card>
-  );
-}
-
-function Legend({ color, label, dashed }: { color: string; label: string; dashed?: boolean }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span
-        className="inline-block w-5 rounded"
-        style={{
-          background: dashed ? "transparent" : color,
-          borderTop: dashed ? `2px dashed ${color}` : undefined,
-          height: dashed ? 0 : 3,
-        }}
-      />
-      {label}
-    </span>
   );
 }
