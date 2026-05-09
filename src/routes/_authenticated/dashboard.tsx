@@ -3,17 +3,17 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  Loader2, TrendingUp, TrendingDown, Search, LineChart, ShieldCheck, Star, Trash2,
+  Loader2, TrendingUp, TrendingDown, LineChart, ShieldCheck, Star, Trash2,
   LogOut, Activity, Newspaper, Plus, Bitcoin, DollarSign,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { PriceChart } from "@/components/stock/PriceChart";
 import { CandlestickChart } from "@/components/stock/CandlestickChart";
+import { SymbolAutocomplete } from "@/components/stock/SymbolAutocomplete";
 import { getStockForecast, type StockResult } from "@/lib/stock.functions";
 import { getNewsSentiment, type NewsResult } from "@/lib/news.functions";
 import { fetchWatchlist, addToWatchlist, removeFromWatchlist } from "@/lib/watchlist";
@@ -162,16 +162,22 @@ function Dashboard() {
                   </button>
                 </div>
                 <form onSubmit={onSearch} className="grid gap-3 md:grid-cols-[1fr_auto_auto]">
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      value={symbol}
-                      onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-                      placeholder={assetType === "crypto" ? "Search crypto (BTC, ETH, SOL…)" : "Search ticker (AAPL, TSLA, MSFT…)"}
-                      maxLength={20}
-                      className="pl-9 h-11 bg-background/40"
-                    />
-                  </div>
+                  <SymbolAutocomplete
+                    value={symbol}
+                    onChange={(v) => setSymbol(v)}
+                    onSelect={(sym) => {
+                      setSymbol(sym);
+                      setActive(sym);
+                      setActiveType(assetType);
+                    }}
+                    placeholder={
+                      assetType === "crypto"
+                        ? "Search crypto (BTC, ETH, SOL…)"
+                        : "Search company or ticker (Apple, Reliance, TSLA…)"
+                    }
+                    preferRegion="India/Bombay"
+                    preferSuffix=".BSE"
+                  />
                   <Button type="submit" className="h-11" style={{ background: "var(--gradient-primary)", color: "var(--primary-foreground)" }}>
                     Analyze
                   </Button>
