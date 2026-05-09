@@ -14,6 +14,10 @@ export interface StockResult {
   predicted: number;
 }
 
+export type StockResponse =
+  | { ok: true; data: StockResult }
+  | { ok: false; error: string };
+
 const symbolSchema = z.object({
   symbol: z
     .string()
@@ -52,23 +56,31 @@ function forecastNext7(history: StockPoint[]): StockPoint[] {
 
 export const getStockForecast = createServerFn({ method: "POST" })
   .inputValidator((input) => symbolSchema.parse(input))
-  .handler(async ({ data }): Promise<StockResult> => {
+  .handler(async ({ data }): Promise<StockResponse> => {
     const apiKey = process.env.ALPHA_VANTAGE_API_KEY;
-    if (!apiKey) throw new Error("Server is missing ALPHA_VANTAGE_API_KEY.");
+    if (!apiKey) return { ok: false, error: "Server is missing ALPHA_VANTAGE_API_KEY." };
 
     const url = `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${encodeURIComponent(
       data.symbol
     )}&outputsize=compact&apikey=${apiKey}`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`Upstream error (${res.status})`);
-    const json = (await res.json()) as Record<string, unknown>;
 
-    if (json["Error Message"]) throw new Error("Invalid stock symbol.");
+    let json: Record<string, unknown>;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return { ok: false, error: `Upstream error (${res.status}).` };
+      json = (await res.json()) as Record<string, unknown>;
+    } catch {
+      return { ok: false, error: "Could not reach Alpha Vantage. Try again." };
+    }
+
+    if (json["Error Message"]) {
+      return { ok: false, error: `Invalid stock symbol "${data.symbol.toUpperCase()}".` };
+    }
     const note = (json["Note"] || json["Information"]) as string | undefined;
-    if (note) throw new Error(note);
+    if (note) return { ok: false, error: note };
 
     const series = json["Time Series (Daily)"] as Record<string, Record<string, string>> | undefined;
-    if (!series) throw new Error("No data returned. Please try another symbol.");
+    if (!series) return { ok: false, error: "No data returned. Try another symbol." };
 
     const history: StockPoint[] = Object.entries(series)
       .map(([date, v]) => ({ date, price: parseFloat(v["4. close"]) }))
@@ -77,10 +89,13 @@ export const getStockForecast = createServerFn({ method: "POST" })
 
     const forecast = forecastNext7(history);
     return {
-      symbol: data.symbol.toUpperCase(),
-      history,
-      forecast,
-      current: history[history.length - 1].price,
-      predicted: forecast[forecast.length - 1].price,
+      ok: true,
+      data: {
+        symbol: data.symbol.toUpperCase(),
+        history,
+        forecast,
+        current: history[history.length - 1].price,
+        predicted: forecast[forecast.length - 1].price,
+      },
     };
   });
