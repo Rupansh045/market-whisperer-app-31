@@ -43,7 +43,8 @@ const symbolSchema = z.object({
     .trim()
     .min(1, "Symbol is required")
     .max(20, "Symbol too long")
-    .regex(/^[A-Za-z0-9.\-]+$/, "Invalid symbol format"),
+    .regex(/^[A-Za-z0-9.:\-]+$/, "Invalid symbol format"),
+  assetType: z.enum(["stock", "crypto"]).optional().default("stock"),
 });
 
 function forecastNext7(history: StockPoint[]): StockPoint[] {
@@ -114,9 +115,16 @@ export const getStockForecast = createServerFn({ method: "POST" })
     const apiKey = process.env.ALPHA_VANTAGE_API_KEY;
     if (!apiKey) return { ok: false, error: "Server is missing ALPHA_VANTAGE_API_KEY." };
 
-    const url = `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${encodeURIComponent(
-      data.symbol
-    )}&outputsize=compact&apikey=${apiKey}`;
+    const isCrypto = data.assetType === "crypto";
+    // Strip optional CRYPTO: prefix users may pass through
+    const rawSymbol = data.symbol.replace(/^CRYPTO:/i, "");
+    const url = isCrypto
+      ? `https://www.alphavantage.co/query?function=DIGITAL_CURRENCY_DAILY&symbol=${encodeURIComponent(
+          rawSymbol
+        )}&market=USD&apikey=${apiKey}`
+      : `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${encodeURIComponent(
+          rawSymbol
+        )}&outputsize=compact&apikey=${apiKey}`;
 
     let json: Record<string, unknown>;
     try {
@@ -128,22 +136,27 @@ export const getStockForecast = createServerFn({ method: "POST" })
     }
 
     if (json["Error Message"]) {
-      return { ok: false, error: `Invalid stock symbol "${data.symbol.toUpperCase()}".` };
+      return {
+        ok: false,
+        error: `Invalid ${isCrypto ? "crypto" : "stock"} symbol "${rawSymbol.toUpperCase()}".`,
+      };
     }
     const note = (json["Note"] || json["Information"]) as string | undefined;
     if (note) return { ok: false, error: note };
 
-    const series = json["Time Series (Daily)"] as Record<string, Record<string, string>> | undefined;
+    const series = (isCrypto
+      ? (json["Time Series (Digital Currency Daily)"] as Record<string, Record<string, string>> | undefined)
+      : (json["Time Series (Daily)"] as Record<string, Record<string, string>> | undefined));
     if (!series) return { ok: false, error: "No data returned. Try another symbol." };
 
     const ohlc: OHLCPoint[] = Object.entries(series)
       .map(([date, v]) => ({
         date,
-        open: parseFloat(v["1. open"]),
-        high: parseFloat(v["2. high"]),
-        low: parseFloat(v["3. low"]),
-        close: parseFloat(v["4. close"]),
-        volume: parseFloat(v["5. volume"]),
+        open: parseFloat(v["1. open"] ?? v["1a. open (USD)"] ?? "0"),
+        high: parseFloat(v["2. high"] ?? v["2a. high (USD)"] ?? "0"),
+        low: parseFloat(v["3. low"] ?? v["3a. low (USD)"] ?? "0"),
+        close: parseFloat(v["4. close"] ?? v["4a. close (USD)"] ?? "0"),
+        volume: parseFloat(v["5. volume"] ?? "0"),
       }))
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(-90);
@@ -155,7 +168,7 @@ export const getStockForecast = createServerFn({ method: "POST" })
     return {
       ok: true,
       data: {
-        symbol: data.symbol.toUpperCase(),
+        symbol: (isCrypto ? `CRYPTO:${rawSymbol}` : rawSymbol).toUpperCase(),
         history,
         ohlc: ohlc.slice(-60),
         forecast,

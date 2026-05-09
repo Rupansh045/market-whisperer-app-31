@@ -20,7 +20,8 @@ export interface NewsResult {
 export type NewsResponse = { ok: true; data: NewsResult } | { ok: false; error: string };
 
 const schema = z.object({
-  symbol: z.string().trim().min(1).max(20).regex(/^[A-Za-z0-9.\-]+$/),
+  symbol: z.string().trim().min(1).max(20).regex(/^[A-Za-z0-9.:\-]+$/),
+  assetType: z.enum(["stock", "crypto"]).optional().default("stock"),
 });
 
 function labelFromScore(score: number): string {
@@ -37,8 +38,11 @@ export const getNewsSentiment = createServerFn({ method: "POST" })
     const apiKey = process.env.ALPHA_VANTAGE_API_KEY;
     if (!apiKey) return { ok: false, error: "Server is missing ALPHA_VANTAGE_API_KEY." };
 
+    const isCrypto = data.assetType === "crypto";
+    const raw = data.symbol.replace(/^CRYPTO:/i, "");
+    const ticker = isCrypto ? `CRYPTO:${raw.toUpperCase()}` : raw.toUpperCase();
     const url = `https://www.alphavantage.co/query?function=NEWS_SENTIMENT&tickers=${encodeURIComponent(
-      data.symbol
+      ticker
     )}&limit=10&apikey=${apiKey}`;
 
     let json: Record<string, unknown>;
@@ -58,7 +62,7 @@ export const getNewsSentiment = createServerFn({ method: "POST" })
 
     const articles: NewsArticle[] = feed.slice(0, 8).map((item) => {
       const tickerSent = (item["ticker_sentiment"] as Array<Record<string, string>> | undefined)?.find(
-        (t) => t.ticker?.toUpperCase() === data.symbol.toUpperCase()
+        (t) => t.ticker?.toUpperCase() === ticker
       );
       const score = parseFloat(
         (tickerSent?.ticker_sentiment_score as string) ||
@@ -81,7 +85,7 @@ export const getNewsSentiment = createServerFn({ method: "POST" })
     return {
       ok: true,
       data: {
-        symbol: data.symbol.toUpperCase(),
+        symbol: ticker,
         overall: { label: labelFromScore(avg), score: +avg.toFixed(3) },
         articles,
       },
